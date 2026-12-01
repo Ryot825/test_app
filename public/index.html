@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>きもちメモ</title>
-<meta name="description" content="パートナーの気持ちの波を記録して、寄り添い方を見つけるアプリ">
+<meta name="description" content="夫婦ふたりの気持ちの波を記録して、寄り添い方を見つけるアプリ">
 <meta name="theme-color" content="#e07a5f">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon-192.png" type="image/png">
@@ -18,12 +18,14 @@
     --bg: #faf7f5; --card: #ffffff; --text: #2b2b2b; --muted: #7a7270;
     --accent: #e07a5f; --accent-soft: #fbe3dc; --border: #ece5e1; --on-accent: #ffffff;
     --ok: #3d8b5f; --ok-soft: #e1f1e7;
+    --wife: #e07a5f; --husband: #4a7fb0; --wife-soft: #fbe3dc; --husband-soft: #dde9f4;
   }
   @media (prefers-color-scheme: dark) {
     :root {
       --bg: #1c1a19; --card: #262322; --text: #eeeae8; --muted: #a59d99;
       --accent: #f08a6f; --accent-soft: #3d2a25; --border: #3a3533; --on-accent: #1c1a19;
       --ok: #7cc49a; --ok-soft: #22362a; color-scheme: dark;
+      --wife: #f08a6f; --husband: #7fb0d6; --wife-soft: #3d2a25; --husband-soft: #22303d;
     }
   }
   * { box-sizing: border-box; }
@@ -93,11 +95,27 @@
   .confirm { margin-top: 10px; padding: 10px; border-radius: 10px; background: var(--accent-soft); font-size: 13px; }
   .confirm .row { margin-top: 8px; }
   #export-text { font-family: ui-monospace, monospace; font-size: 11px; min-height: 120px; margin-top: 8px; }
-  .sample-badge { font-size: 10px; border: 1px solid var(--muted); color: var(--muted); border-radius: 4px; padding: 0 4px; margin-left: 4px; }
+  .sample-badge { white-space: nowrap; font-size: 10px; border: 1px solid var(--muted); color: var(--muted); border-radius: 4px; padding: 0 4px; margin-left: 4px; }
   .stack { display: grid; gap: 8px; }
   .check { display: flex; gap: 8px; align-items: center; font-size: 13px; }
   .check input { width: auto; }
   [hidden] { display: none !important; }
+  .seg { display: flex; gap: 0; border: 1px solid var(--border); border-radius: 10px; overflow: hidden; }
+  .seg button { flex: 1; padding: 9px 0; border: none; background: transparent; color: var(--muted); font-size: 14px; cursor: pointer; }
+  .seg button + button { border-left: 1px solid var(--border); }
+  .seg button.sel { font-weight: 700; color: var(--text); background: var(--accent-soft); }
+  .seg button.sel.who-wife { background: var(--wife-soft); color: var(--wife); }
+  .seg button.sel.who-husband { background: var(--husband-soft); color: var(--husband); }
+  .filter { margin-bottom: 12px; }
+  .who-badge { display: inline-block; font-size: 11px; font-weight: 700; border-radius: 6px; padding: 0 6px; margin-right: 6px; }
+  .who-badge.who-wife { background: var(--wife-soft); color: var(--wife); }
+  .who-badge.who-husband { background: var(--husband-soft); color: var(--husband); }
+  .bar.who-husband { background: var(--husband); }
+  .bar.who-wife { background: var(--wife); }
+  .legend { display: flex; gap: 16px; font-size: 12px; color: var(--muted); margin-top: 4px; }
+  .legend .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 4px; vertical-align: -1px; }
+  .dot.who-wife { background: var(--wife); }
+  .dot.who-husband { background: var(--husband); }
   @media (prefers-reduced-motion: reduce) { .toast { transition: none; } }
 </style>
 </head>
@@ -105,7 +123,7 @@
 <header>
   <h1>きもちメモ</h1>
   <span class="mode" id="mode">この端末だけ</span>
-  <p>パートナーの気持ちの波を記録して、寄り添い方を見つけるアプリ</p>
+  <p>夫婦ふたりの気持ちの波を記録して、寄り添い方を見つけるアプリ</p>
 </header>
 <nav>
   <button data-tab="record" class="active">記録</button>
@@ -122,16 +140,19 @@
       <button class="ghost shrink" id="edit-cancel">やめる</button>
     </div>
 
-    <label class="title" for="f-date" style="margin-top:0">いつ？</label>
+    <label class="title" style="margin-top:0">だれの気持ち？</label>
+    <div class="seg" id="f-who"></div>
+
+    <label class="title" for="f-date">いつ？</label>
     <input type="datetime-local" id="f-date">
 
-    <label class="title">機嫌は？</label>
+    <label class="title" id="f-mood-title">機嫌は？</label>
     <div class="moods" id="f-mood"></div>
 
     <label class="title">思い当たるきっかけ（複数可）</label>
     <div class="chips" id="f-triggers"></div>
 
-    <label class="title">自分がしたこと（複数可）</label>
+    <label class="title">したこと・してもらったこと（複数可）</label>
     <div class="chips" id="f-actions"></div>
 
     <label class="title" for="f-result">その結果は？</label>
@@ -150,11 +171,13 @@
 
   <!-- 履歴 -->
   <section id="history">
+    <div class="seg filter" id="h-filter"></div>
     <div id="list"></div>
   </section>
 
   <!-- 傾向 -->
   <section id="insight">
+    <div class="seg filter" id="i-filter"></div>
     <div id="insights"></div>
   </section>
 
@@ -190,7 +213,7 @@
       </div>
     </div>
     <div class="card">
-      <h3>自分の行動の選択肢</h3>
+      <h3>対応の選択肢</h3>
       <div class="chips" id="s-actions"></div>
       <div class="row" style="margin-top:8px">
         <input id="s-action-new" placeholder="追加する（例：甘いものを買う）">

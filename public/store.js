@@ -4,12 +4,12 @@
 // どちらも同じメソッドを持つので、画面側は保存先を意識しなくてよい。
 
 export const DEFAULTS = {
-  triggers: ["寝不足", "疲れ", "仕事", "家事", "育児", "体調", "生理周期", "空腹", "私の言動", "約束を忘れた", "人間関係", "天気", "不明"],
+  triggers: ["寝不足", "疲れ", "仕事", "家事", "育児", "体調", "生理周期", "空腹", "相手の言動", "約束を忘れた", "人間関係", "天気", "不明"],
   actions: ["話を聴いた", "謝った", "家事をした", "そっとしておいた", "ねぎらった", "ハグ", "甘いものを買った", "休ませた", "外食に誘った"],
 };
 
 const LS_KEY = "kimochi-memo-v1";
-const ENTRY_FIELDS = ["date", "mood", "triggers", "actions", "result", "note", "sample", "by", "byName", "createdAt", "updatedAt"];
+const ENTRY_FIELDS = ["who", "date", "mood", "triggers", "actions", "result", "note", "sample", "by", "byName", "createdAt", "updatedAt"];
 
 export function lsGet(k) {
   try { return localStorage.getItem(k); } catch (e) { return null; }

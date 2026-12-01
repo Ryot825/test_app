@@ -56,8 +56,9 @@ async function newPage({ shared }) {
   return page;
 }
 const tab = (page, name) => page.click(`nav button[data-tab="${name}"]`);
-async function record(page, { mood, trigger, action, result, note }) {
+async function record(page, { who, mood, trigger, action, result, note }) {
   await tab(page, "record");
+  if (who) await page.click(`#f-who button[data-v="${who}"]`);
   await page.click(`#f-mood button[data-v="${mood}"]`);
   if (trigger) await page.click(`#f-triggers button:text-is("${trigger}")`);
   if (action) await page.click(`#f-actions button:text-is("${action}")`);
@@ -94,6 +95,34 @@ console.log("この端末だけモード");
   await tab(page, "history");
   list = await entries(page);
   check(list.length === 1 && list[0].includes("編集後のメモ"), "再読み込み後も記録が残る");
+
+  // 妻と夫の両方を記録できる
+  await record(page, { who: "husband", mood: 1, trigger: "仕事", note: "夫の記録" });
+  await tab(page, "history");
+  list = await entries(page);
+  check(list.length === 2 && list.some((t) => /^\S+ 夫/.test(t) && t.includes("夫の記録")) && list.some((t) => /^\S+ 妻/.test(t) && t.includes("編集後のメモ")), "妻と夫の記録が、それぞれ名前つきで履歴に出る");
+  await page.click('#h-filter button[data-v="husband"]');
+  list = await entries(page);
+  check(list.length === 1 && list[0].includes("夫の記録"), "履歴を「夫」だけに絞り込める");
+  await page.click('#h-filter button[data-v="wife"]');
+  list = await entries(page);
+  check(list.length === 1 && list[0].includes("編集後のメモ"), "履歴を「妻」だけに絞り込める");
+  await page.click('#h-filter button[data-v="all"]');
+  await tab(page, "record");
+  check(await page.$eval('#f-who button[data-v="husband"]', (b) => b.classList.contains("sel")), "次の記録では直前に選んだ人（夫）が選ばれている");
+  check((await page.textContent("#f-mood-title")).includes("夫の機嫌"), "見出しが「夫の機嫌は？」になる");
+  await tab(page, "insight");
+  check((await page.textContent(".legend")).includes("妻") && (await page.textContent(".legend")).includes("夫"), "傾向の「ふたり」表示で妻と夫の線が出る");
+  check((await page.$$("#insights circle")).length >= 2, "推移グラフに点が描かれる");
+  await page.click('#i-filter button[data-v="husband"]');
+  check((await page.textContent("#insights")).includes("仕事"), "傾向を「夫」だけに絞ると、夫のきっかけが出る");
+  await tab(page, "history");
+  const hidx = (await entries(page)).findIndex((t) => t.includes("夫の記録"));
+  await page.locator("#list .edit").nth(hidx).click();
+  check(await page.$eval('#f-who button[data-v="husband"]', (b) => b.classList.contains("sel")), "夫の記録を編集すると「夫」が選ばれている");
+  await page.click("#edit-cancel");
+  await page.locator("#list .del").nth(hidx).click();
+  await page.locator("#list .del.armed").click();
 
   // 削除（2回タップ）
   await page.click("#list .del");
@@ -167,10 +196,11 @@ console.log("ふたりで共有モード");
   check((await entries(wife))[0].includes("共有前の記録") && (await entries(wife))[0].includes("記録: 夫"), "妻の端末に夫の記録が見える（記録者名つき）");
 
   // 妻が記録 → 夫に届く
-  await record(wife, { mood: 5, action: "ハグ", result: "good", note: "妻からの記録" });
+  await record(wife, { who: "husband", mood: 5, action: "ハグ", result: "good", note: "妻からの記録" });
   await tab(husband, "history");
   await husband.waitForFunction(() => document.querySelectorAll("#list .entry").length === 2, null, { timeout: 10000 });
   check((await entries(husband)).some((t) => t.includes("妻からの記録") && t.includes("記録: 妻")), "妻の記録が夫の端末にすぐ届く");
+  check((await entries(husband)).some((t) => /^\S+ 夫/.test(t) && t.includes("妻からの記録")), "妻の端末で記録した「夫の気持ち」が、夫として同期される");
 
   // 夫が妻の記録を編集 → 妻に届く
   const idx = (await entries(husband)).findIndex((t) => t.includes("妻からの記録"));

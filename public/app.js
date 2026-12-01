@@ -85,14 +85,35 @@ function renderAll() {
   if (currentTab === "settings") renderSettings();
 }
 
+// ---------------------------------------------------------------- だれの気持ち
+const PEOPLE = [
+  { v: "wife", label: "妻" },
+  { v: "husband", label: "夫" },
+];
+const K_WHO = "kimochi-who";
+// who がない古い記録は、もともとの用途どおり「妻」として扱う
+const whoOf = (e) => (e.who === "husband" ? "husband" : "wife");
+const personLabel = (v) => (PEOPLE.find((p) => p.v === v) || PEOPLE[0]).label;
+
+// 「すべて / 妻 / 夫」の切り替えボタン
+function renderSeg(id, options, value, onPick) {
+  $(id).innerHTML = options.map((o) =>
+    `<button type="button" data-v="${o.v}" class="${o.v === value ? "sel" : ""} who-${o.v}" aria-pressed="${o.v === value}">${o.label}</button>`).join("");
+  $(id).querySelectorAll("button").forEach((b) => b.onclick = () => onPick(b.dataset.v));
+}
+const FILTERS = [{ v: "all", label: "ふたり" }, ...PEOPLE];
+
 // ---------------------------------------------------------------- 記録フォーム
-let form = { mood: null, triggers: new Set(), actions: new Set() };
+const defaultWho = () => (lsGet(K_WHO) === "husband" ? "husband" : "wife");
+let form = { who: defaultWho(), mood: null, triggers: new Set(), actions: new Set() };
 let editingId = null;
 
 function renderForm() {
+  renderSeg("f-who", PEOPLE, form.who, (v) => { form.who = v; renderForm(); });
   $("f-mood").innerHTML = MOODS.map((m) =>
     `<button type="button" data-v="${m.v}" class="${form.mood === m.v ? "sel" : ""}" aria-pressed="${form.mood === m.v}">${m.face}<small>${m.label}</small></button>`).join("");
   $("f-mood").querySelectorAll("button").forEach((b) => b.onclick = () => { form.mood = +b.dataset.v; renderForm(); });
+  $("f-mood-title").textContent = `${personLabel(form.who)}の機嫌は？`;
   // 編集中の記録に、今は選択肢にない項目が含まれていても表示する
   renderChips("f-triggers", [...new Set([...data.triggers, ...form.triggers])], form.triggers);
   renderChips("f-actions", [...new Set([...data.actions, ...form.actions])], form.actions);
@@ -108,7 +129,8 @@ function renderChips(id, items, set) {
   });
 }
 function resetForm() {
-  form = { mood: null, triggers: new Set(), actions: new Set() };
+  // 「だれの気持ち」は直前の選択を引き継ぐ
+  form = { who: defaultWho(), mood: null, triggers: new Set(), actions: new Set() };
   editingId = null;
   $("f-date").value = nowLocal(); $("f-result").value = ""; $("f-note").value = "";
   renderForm();
@@ -117,7 +139,7 @@ function startEdit(id) {
   const e = data.entries.find((x) => x.id === id);
   if (!e) return;
   editingId = id;
-  form = { mood: e.mood, triggers: new Set(e.triggers || []), actions: new Set(e.actions || []) };
+  form = { who: whoOf(e), mood: e.mood, triggers: new Set(e.triggers || []), actions: new Set(e.actions || []) };
   $("f-date").value = e.date; $("f-result").value = e.result || ""; $("f-note").value = e.note || "";
   showTab("record");
 }
@@ -127,6 +149,7 @@ $("save").onclick = () => {
   if (!form.mood) return toast("機嫌を選んでください");
   if (!store) return toast("接続中です。少し待ってからもう一度押してください");
   const entry = {
+    who: form.who,
     date: $("f-date").value || nowLocal(),
     mood: form.mood,
     triggers: [...form.triggers],
@@ -135,29 +158,40 @@ $("save").onclick = () => {
     note: $("f-note").value.trim(),
   };
   const wasEditing = editingId;
+  if (!wasEditing) lsSet(K_WHO, form.who);
   // 共有時もまず端末内に反映されるので、サーバーの応答は待たない
   (wasEditing ? store.update(wasEditing, entry) : store.add(entry)).catch(fail);
   resetForm();
-  toast(wasEditing ? "更新しました" : "記録しました");
+  toast(`${personLabel(entry.who)}の気持ちを${wasEditing ? "更新" : "記録"}しました`);
   if (wasEditing) showTab("history");
 };
 
 // ---------------------------------------------------------------- 履歴
+let histFilter = "all";
 function fmtDate(s) {
   const d = new Date(s);
   return `${d.getMonth() + 1}/${d.getDate()}（${WD[d.getDay()]}）${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
 }
 function renderHistory() {
-  const list = [...data.entries].sort((a, b) => String(b.date).localeCompare(String(a.date)));
-  if (!list.length) { $("list").innerHTML = `<div class="empty">まだ記録がありません<br>設定の「サンプルを入れる」で試せます</div>`; return; }
+  renderSeg("h-filter", FILTERS, histFilter, (v) => { histFilter = v; renderHistory(); });
+  const list = data.entries
+    .filter((e) => histFilter === "all" || whoOf(e) === histFilter)
+    .sort((a, b) => String(b.date).localeCompare(String(a.date)));
+  if (!list.length) {
+    $("list").innerHTML = data.entries.length
+      ? `<div class="empty">${personLabel(histFilter)}の記録はまだありません</div>`
+      : `<div class="empty">まだ記録がありません<br>設定の「サンプルを入れる」で試せます</div>`;
+    return;
+  }
   const shared = store?.mode === "shared";
   $("list").innerHTML = list.map((e) => {
     const m = MOODS.find((x) => x.v === e.mood) || MOODS[2];
-    const who = shared && e.byName ? ` ・ 記録: ${esc(e.byName)}` : "";
+    const by = shared && e.byName ? ` ・ 記録: ${esc(e.byName)}` : "";
+    const w = whoOf(e);
     return `<div class="entry">
       <div class="face" aria-hidden="true">${m.face}</div>
       <div class="body">
-        <div class="meta">${fmtDate(e.date)} ・ ${m.label}${who}${e.updatedAt ? " ・ 編集済み" : ""}${e.sample ? `<span class="sample-badge">サンプル</span>` : ""}</div>
+        <div class="meta"><span class="who-badge who-${w}">${personLabel(w)}</span>${fmtDate(e.date)} ・ ${m.label}${by}${e.updatedAt ? " ・ 編集済み" : ""}${e.sample ? `<span class="sample-badge">サンプル</span>` : ""}</div>
         ${e.triggers?.length ? `<div class="tags">きっかけ: ${e.triggers.map((t) => `<span>${esc(t)}</span>`).join("")}</div>` : ""}
         ${e.actions?.length ? `<div class="tags">対応: ${e.actions.map((t) => `<span>${esc(t)}</span>`).join("")} ${RESULT_LABEL[e.result] || ""}</div>` : ""}
         ${e.note ? `<p>${esc(e.note)}</p>` : ""}
@@ -177,34 +211,56 @@ function renderHistory() {
 }
 
 // ---------------------------------------------------------------- 傾向
+let insFilter = "all";
+const avg = (ms) => ms.reduce((a, b) => a + b, 0) / ms.length;
+
 function renderInsights() {
-  const es = data.entries;
-  if (!es.length) { $("insights").innerHTML = `<div class="empty">記録がたまると、ここに傾向が表示されます<br>設定の「サンプルを入れる」で試せます</div>`; return; }
+  renderSeg("i-filter", FILTERS, insFilter, (v) => { insFilter = v; renderInsights(); });
+  const all = data.entries;
+  const es = all.filter((e) => insFilter === "all" || whoOf(e) === insFilter);
+  if (!es.length) {
+    $("insights").innerHTML = all.length
+      ? `<div class="empty">${personLabel(insFilter)}の記録はまだありません</div>`
+      : `<div class="empty">記録がたまると、ここに傾向が表示されます<br>設定の「サンプルを入れる」で試せます</div>`;
+    return;
+  }
   let html = "";
 
-  const days = [];
-  for (let i = 29; i >= 0; i--) {
-    const d = new Date(); d.setHours(12, 0, 0, 0); d.setDate(d.getDate() - i);
-    const key = toLocalInput(d).slice(0, 10);
-    const ms = es.filter((e) => String(e.date).slice(0, 10) === key).map((e) => e.mood);
-    days.push({ d, avg: ms.length ? ms.reduce((a, b) => a + b, 0) / ms.length : null });
-  }
+  // 直近30日の推移: 「ふたり」のときは妻と夫を別の線で描く
+  const series = (insFilter === "all" ? PEOPLE : PEOPLE.filter((p) => p.v === insFilter)).map((p) => {
+    const mine = all.filter((e) => whoOf(e) === p.v);
+    const days = [];
+    for (let i = 29; i >= 0; i--) {
+      const d = new Date(); d.setHours(12, 0, 0, 0); d.setDate(d.getDate() - i);
+      const key = toLocalInput(d).slice(0, 10);
+      const ms = mine.filter((e) => String(e.date).slice(0, 10) === key).map((e) => e.mood);
+      days.push({ d, avg: ms.length ? avg(ms) : null });
+    }
+    return { ...p, days };
+  });
   const W = 600, H = 160, P = 24;
   const x = (i) => P + (i * (W - P * 2)) / 29, y = (v) => H - P - ((v - 1) * (H - P * 2)) / 4;
-  const pts = days.map((d, i) => d.avg == null ? null : [x(i), y(d.avg)]).filter(Boolean);
   let svg = `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="直近30日の機嫌の推移">`;
   MOODS.forEach((m) => svg += `<line x1="${P}" x2="${W - P}" y1="${y(m.v)}" y2="${y(m.v)}" stroke="var(--border)"/><text x="0" y="${y(m.v) + 4}">${m.face}</text>`);
-  if (pts.length > 1) svg += `<polyline fill="none" stroke="var(--accent)" stroke-width="2" points="${pts.map((p) => p.join(",")).join(" ")}"/>`;
-  pts.forEach((p) => svg += `<circle cx="${p[0]}" cy="${p[1]}" r="3.5" fill="var(--accent)"/>`);
-  [0, 7, 14, 21, 29].forEach((i) => svg += `<text x="${x(i) - 10}" y="${H - 6}">${days[i].d.getMonth() + 1}/${days[i].d.getDate()}</text>`);
+  series.forEach((s) => {
+    const color = `var(--${s.v})`;
+    const pts = s.days.map((d, i) => d.avg == null ? null : [x(i), y(d.avg)]).filter(Boolean);
+    if (pts.length > 1) svg += `<polyline fill="none" stroke="${color}" stroke-width="2" points="${pts.map((p) => p.join(",")).join(" ")}"/>`;
+    pts.forEach((p) => svg += `<circle cx="${p[0]}" cy="${p[1]}" r="3.5" fill="${color}"/>`);
+  });
+  [0, 7, 14, 21, 29].forEach((i) => svg += `<text x="${x(i) - 10}" y="${H - 6}">${series[0].days[i].d.getMonth() + 1}/${series[0].days[i].d.getDate()}</text>`);
   svg += `</svg>`;
-  html += `<div class="card"><h3>直近30日の推移</h3>${svg}</div>`;
+  const legend = series.length > 1 ? `<div class="legend">${series.map((s) => `<span><i class="dot who-${s.v}"></i>${s.label}</span>`).join("")}</div>` : "";
+  html += `<div class="card"><h3>直近30日の推移</h3>${svg}${legend}</div>`;
 
-  const wd = Array.from({ length: 7 }, () => []);
-  es.forEach((e) => wd[new Date(e.date).getDay()]?.push(e.mood));
-  html += `<div class="card"><h3>曜日別の平均</h3>${wd.map((ms, i) => {
-    const avg = ms.length ? ms.reduce((a, b) => a + b, 0) / ms.length : 0;
-    return `<div class="stat"><span>${WD[i]}</span><div class="barwrap"><div class="bar" style="width:${(avg / 5) * 100}%"></div></div><span>${ms.length ? avg.toFixed(1) : "—"}</span></div>`;
+  // 曜日別の平均: 「ふたり」のときは並べて表示
+  html += `<div class="card"><h3>曜日別の平均</h3>${WD.split("").map((w, i) => {
+    const rows = series.map((s) => {
+      const ms = all.filter((e) => whoOf(e) === s.v && new Date(e.date).getDay() === i).map((e) => e.mood);
+      const a = ms.length ? avg(ms) : 0;
+      return `<div class="stat"><span>${series.length > 1 ? `${w}・${s.label}` : w}</span><div class="barwrap"><div class="bar who-${s.v}" style="width:${(a / 5) * 100}%"></div></div><span>${ms.length ? a.toFixed(1) : "—"}</span></div>`;
+    });
+    return rows.join("");
   }).join("")}</div>`;
 
   const tc = {};
@@ -224,9 +280,13 @@ function renderInsights() {
   }).sort((p, q) => q.rate - p.rate || q.total - p.total);
   html += `<div class="card"><h3>効果があった対応</h3>${ranked.length
     ? ranked.map((r) => `<div class="stat"><span>${esc(r.a)}</span><div class="barwrap"><div class="bar" style="width:${r.rate * 100}%"></div></div><span>${Math.round(r.rate * 100)}%（${r.total}回${r.bad ? `・逆効果${r.bad}` : ""}）</span></div>`).join("")
-    : `<div class="note">「自分がしたこと」と「結果」を記録すると表示されます</div>`}</div>`;
+    : `<div class="note">「対応」と「結果」を記録すると表示されます</div>`}</div>`;
 
-  html += `<p class="note">記録 ${es.length} 件 ・ 全体平均 ${(es.reduce((a, e) => a + e.mood, 0) / es.length).toFixed(1)}</p>`;
+  const summary = series.map((s) => {
+    const ms = all.filter((e) => whoOf(e) === s.v).map((e) => e.mood);
+    return `${s.label} ${ms.length}件・平均 ${ms.length ? avg(ms).toFixed(1) : "—"}`;
+  }).join(" ／ ");
+  html += `<p class="note">${summary}</p>`;
   $("insights").innerHTML = html;
 }
 
@@ -416,17 +476,18 @@ $("sample-add").onclick = async () => {
     const T = data.triggers, A = data.actions;
     const pick = (arr, n) => [...arr].sort(() => Math.random() - 0.5).slice(0, n);
     const list = [];
-    for (let i = 20; i >= 0; i--) {
-      const d = new Date(); d.setDate(d.getDate() - i); d.setHours(19 + (i % 3), (i * 13) % 60, 0, 0);
+    for (const who of ["wife", "husband"]) for (let i = 20; i >= 0; i--) {
+      const d = new Date(); d.setDate(d.getDate() - i); d.setHours((who === "wife" ? 19 : 21) + (i % 2), (i * 13) % 60, 0, 0);
       const wd = d.getDay();
-      let mood = wd === 1 ? 2 : wd === 5 || wd === 6 ? 4 : 3;
+      // 例: 妻は月曜に下がりがち、夫は水曜に下がりがち
+      let mood = who === "wife" ? (wd === 1 ? 2 : wd === 5 || wd === 6 ? 4 : 3) : (wd === 3 ? 2 : wd === 0 || wd === 6 ? 4 : 3);
       mood = Math.max(1, Math.min(5, mood + (Math.random() < 0.3 ? (Math.random() < 0.5 ? -1 : 1) : 0)));
       const low = mood <= 2;
       const triggers = low ? pick(T.filter((t) => ["寝不足", "仕事", "疲れ", "家事"].includes(t)), 2) : mood >= 4 ? [] : pick(T, 1);
       const actions = low ? pick(A, 1 + (i % 2)) : [];
       const goodish = actions.some((a) => ["話を聴いた", "家事をした", "ねぎらった"].includes(a));
       const result = actions.length ? (goodish ? "good" : actions.includes("謝った") ? "same" : Math.random() < 0.3 ? "bad" : "same") : "";
-      list.push({ date: toLocalInput(d), mood, triggers, actions, result, note: low ? "（例）" : "", sample: true });
+      list.push({ who, date: toLocalInput(d), mood, triggers, actions, result, note: low ? "（例）" : "", sample: true });
     }
     await store.addMany(list);
     toast("サンプルを入れました");

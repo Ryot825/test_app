@@ -1,6 +1,6 @@
 // オフラインでも開けるように、アプリ本体と Firebase SDK をキャッシュする。
 // アプリを更新したら VERSION を上げる。
-const VERSION = "v2";
+const VERSION = "v3";
 const CACHE = `kimochi-memo-${VERSION}`;
 const SHELL = [
   "./", "index.html", "app.js", "store.js", "firebase-config.js", "manifest.webmanifest",
