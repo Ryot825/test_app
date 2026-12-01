@@ -1,0 +1,229 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>きもちメモ</title>
+<meta name="description" content="パートナーの気持ちの波を記録して、寄り添い方を見つけるアプリ">
+<meta name="theme-color" content="#e07a5f">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png" type="image/png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="きもちメモ">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<style>
+  :root {
+    --bg: #faf7f5; --card: #ffffff; --text: #2b2b2b; --muted: #7a7270;
+    --accent: #e07a5f; --accent-soft: #fbe3dc; --border: #ece5e1; --on-accent: #ffffff;
+    --ok: #3d8b5f; --ok-soft: #e1f1e7;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #1c1a19; --card: #262322; --text: #eeeae8; --muted: #a59d99;
+      --accent: #f08a6f; --accent-soft: #3d2a25; --border: #3a3533; --on-accent: #1c1a19;
+      --ok: #7cc49a; --ok-soft: #22362a; color-scheme: dark;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+    font-family: -apple-system, "Hiragino Sans", "Noto Sans JP", sans-serif; line-height: 1.6;
+    padding: env(safe-area-inset-top, 0px) max(0px, env(safe-area-inset-right, 0px)) env(safe-area-inset-bottom, 0px) max(0px, env(safe-area-inset-left, 0px)); }
+  header { padding: 20px 16px 8px; max-width: 640px; margin: 0 auto; display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+  h1 { margin: 0; font-size: 22px; }
+  header p { margin: 0; color: var(--muted); font-size: 13px; flex-basis: 100%; }
+  .mode { font-size: 11px; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--border); color: var(--muted); }
+  .mode.shared { border-color: var(--ok); color: var(--ok); background: var(--ok-soft); }
+  nav { display: flex; gap: 4px; max-width: 640px; margin: 12px auto 0; padding: 0 16px; }
+  nav button { flex: 1; padding: 10px; border: none; border-radius: 10px 10px 0 0;
+    background: transparent; color: var(--muted); font-size: 15px; cursor: pointer; }
+  nav button.active { background: var(--card); color: var(--accent); font-weight: 700; }
+  main { max-width: 640px; margin: 0 auto; padding: 0 16px 40px; }
+  section { display: none; background: var(--card); border-radius: 0 0 14px 14px; padding: 16px; }
+  section.active { display: block; }
+  button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  label.title { display: block; font-weight: 700; margin: 16px 0 6px; font-size: 14px; }
+  .banner { padding: 10px 12px; border-radius: 10px; background: var(--accent-soft); font-size: 13px; margin-bottom: 12px; }
+  .editing { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  .moods { display: flex; gap: 6px; }
+  .moods button { flex: 1; font-size: 28px; padding: 8px 0; border: 2px solid var(--border);
+    border-radius: 12px; background: transparent; cursor: pointer; color: var(--text); }
+  .moods button small { display: block; font-size: 11px; color: var(--muted); }
+  .moods button.sel { border-color: var(--accent); background: var(--accent-soft); }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chip { padding: 6px 12px; border: 1px solid var(--border); border-radius: 999px;
+    background: transparent; color: var(--text); font-size: 13px; cursor: pointer; }
+  .chip.sel { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+  input, textarea, select { width: 100%; padding: 10px; border: 1px solid var(--border);
+    border-radius: 10px; background: var(--bg); color: var(--text); font: inherit; font-size: 16px; }
+  textarea { min-height: 70px; resize: vertical; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; }
+  .row > * { flex: 1 1 120px; }
+  .row > .shrink { flex: 0 0 auto; }
+  .primary { width: 100%; margin-top: 20px; padding: 14px; border: none; border-radius: 12px;
+    background: var(--accent); color: var(--on-accent); font-size: 16px; font-weight: 700; cursor: pointer; }
+  .ghost { padding: 8px 12px; border: 1px solid var(--border); border-radius: 10px;
+    background: transparent; color: var(--text); cursor: pointer; font-size: 13px; text-decoration: none; text-align: center; }
+  .ghost.strong { border-color: var(--accent); color: var(--accent); font-weight: 700; }
+  .entry { border-bottom: 1px solid var(--border); padding: 12px 0; display: flex; gap: 12px; }
+  .entry:last-child { border-bottom: none; }
+  .entry .face { font-size: 30px; }
+  .entry .body { flex: 1; min-width: 0; }
+  .entry .meta { font-size: 12px; color: var(--muted); }
+  .entry .tags { font-size: 12px; margin: 2px 0; }
+  .entry .tags span { background: var(--accent-soft); border-radius: 6px; padding: 1px 6px; margin-right: 4px; display: inline-block; margin-bottom: 2px; }
+  .entry p { margin: 4px 0 0; font-size: 14px; word-break: break-word; white-space: pre-wrap; }
+  .entry .ops { display: flex; flex-direction: column; gap: 6px; align-items: flex-end; }
+  .entry .ops button { background: none; border: 1px solid var(--border); border-radius: 8px; color: var(--muted); cursor: pointer; font-size: 12px; padding: 3px 8px; }
+  .entry .ops .armed { color: var(--on-accent); background: var(--accent); border-color: var(--accent); }
+  .empty { color: var(--muted); text-align: center; padding: 30px 0; }
+  .card { border: 1px solid var(--border); border-radius: 12px; padding: 12px; margin-bottom: 12px; }
+  .card h3 { margin: 0 0 8px; font-size: 15px; }
+  .stat { font-size: 13px; display: flex; justify-content: space-between; padding: 3px 0; font-variant-numeric: tabular-nums; }
+  .bar { height: 8px; border-radius: 4px; background: var(--accent); }
+  .barwrap { flex: 1; margin: 0 10px; align-self: center; background: var(--border); border-radius: 4px; }
+  svg text { fill: var(--muted); font-size: 10px; }
+  .toast { position: fixed; bottom: calc(20px + env(safe-area-inset-bottom, 0px)); left: 50%; transform: translateX(-50%);
+    background: var(--text); color: var(--bg); padding: 10px 18px; border-radius: 999px; max-width: 90vw;
+    font-size: 14px; opacity: 0; transition: opacity .3s; pointer-events: none; z-index: 10; }
+  .toast.show { opacity: 1; }
+  .note { font-size: 12px; color: var(--muted); margin: 8px 0 0; }
+  .code { font-family: ui-monospace, monospace; font-size: 22px; letter-spacing: 2px; font-weight: 700; }
+  .confirm { margin-top: 10px; padding: 10px; border-radius: 10px; background: var(--accent-soft); font-size: 13px; }
+  .confirm .row { margin-top: 8px; }
+  #export-text { font-family: ui-monospace, monospace; font-size: 11px; min-height: 120px; margin-top: 8px; }
+  .sample-badge { font-size: 10px; border: 1px solid var(--muted); color: var(--muted); border-radius: 4px; padding: 0 4px; margin-left: 4px; }
+  .stack { display: grid; gap: 8px; }
+  .check { display: flex; gap: 8px; align-items: center; font-size: 13px; }
+  .check input { width: auto; }
+  [hidden] { display: none !important; }
+  @media (prefers-reduced-motion: reduce) { .toast { transition: none; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>きもちメモ</h1>
+  <span class="mode" id="mode">この端末だけ</span>
+  <p>パートナーの気持ちの波を記録して、寄り添い方を見つけるアプリ</p>
+</header>
+<nav>
+  <button data-tab="record" class="active">記録</button>
+  <button data-tab="history">履歴</button>
+  <button data-tab="insight">傾向</button>
+  <button data-tab="settings">設定</button>
+</nav>
+<main>
+  <!-- 記録 -->
+  <section id="record" class="active">
+    <div class="banner" id="reminder-banner" hidden>今日はまだ記録がありません。</div>
+    <div class="banner editing" id="editing-banner" hidden>
+      <span>過去の記録を編集しています</span>
+      <button class="ghost shrink" id="edit-cancel">やめる</button>
+    </div>
+
+    <label class="title" for="f-date" style="margin-top:0">いつ？</label>
+    <input type="datetime-local" id="f-date">
+
+    <label class="title">機嫌は？</label>
+    <div class="moods" id="f-mood"></div>
+
+    <label class="title">思い当たるきっかけ（複数可）</label>
+    <div class="chips" id="f-triggers"></div>
+
+    <label class="title">自分がしたこと（複数可）</label>
+    <div class="chips" id="f-actions"></div>
+
+    <label class="title" for="f-result">その結果は？</label>
+    <select id="f-result">
+      <option value="">—</option>
+      <option value="good">よくなった 😊</option>
+      <option value="same">変わらない 😐</option>
+      <option value="bad">逆効果だった 😣</option>
+    </select>
+
+    <label class="title" for="f-note">メモ</label>
+    <textarea id="f-note" placeholder="例：仕事の話を聞いたら少し落ち着いた"></textarea>
+
+    <button class="primary" id="save">記録する</button>
+  </section>
+
+  <!-- 履歴 -->
+  <section id="history">
+    <div id="list"></div>
+  </section>
+
+  <!-- 傾向 -->
+  <section id="insight">
+    <div id="insights"></div>
+  </section>
+
+  <!-- 設定 -->
+  <section id="settings">
+    <div class="card" id="share-card">
+      <h3>ふたりで共有</h3>
+      <div id="share-body"></div>
+    </div>
+
+    <div class="card">
+      <h3>記録のリマインダー</h3>
+      <div class="row">
+        <input type="time" id="r-time" value="21:00" aria-label="通知する時刻">
+        <button class="ghost shrink" id="r-ics">カレンダーに追加</button>
+        <a class="ghost shrink" id="r-google" target="_blank" rel="noopener">Googleカレンダー</a>
+      </div>
+      <p class="note">毎日この時刻に通知が届く予定をカレンダーに登録します。「カレンダーに追加」は iPhone・Mac のカレンダー向けです。
+        また、この時刻を過ぎてもその日の記録がないと、記録画面にお知らせを表示します。</p>
+    </div>
+
+    <div class="card">
+      <h3>ホーム画面に追加</h3>
+      <div id="install-body"></div>
+    </div>
+
+    <div class="card">
+      <h3>きっかけの選択肢</h3>
+      <div class="chips" id="s-triggers"></div>
+      <div class="row" style="margin-top:8px">
+        <input id="s-trigger-new" placeholder="追加する（例：義実家）">
+        <button class="ghost shrink" id="s-trigger-add">追加</button>
+      </div>
+    </div>
+    <div class="card">
+      <h3>自分の行動の選択肢</h3>
+      <div class="chips" id="s-actions"></div>
+      <div class="row" style="margin-top:8px">
+        <input id="s-action-new" placeholder="追加する（例：甘いものを買う）">
+        <button class="ghost shrink" id="s-action-add">追加</button>
+      </div>
+      <p class="note">選択肢をタップすると削除できます（過去の記録は残ります）。</p>
+    </div>
+
+    <div class="card">
+      <h3>お試し用サンプル</h3>
+      <div class="row">
+        <button class="ghost" id="sample-add">サンプルを入れる</button>
+        <button class="ghost" id="sample-del">サンプルを消す</button>
+      </div>
+      <p class="note">約3週間分の例の記録を追加します。自分の記録は消えません。</p>
+    </div>
+
+    <div class="card">
+      <h3>データのバックアップ</h3>
+      <div class="row">
+        <button class="ghost" id="export">書き出し（JSON）</button>
+        <button class="ghost" id="import">読み込み</button>
+      </div>
+      <input type="file" id="import-file" accept="application/json,.json" hidden>
+      <div id="import-confirm" class="confirm" hidden></div>
+      <div id="export-box" hidden>
+        <textarea id="export-text" readonly aria-label="書き出したデータ"></textarea>
+        <div class="row"><button class="ghost" id="export-copy">コピー</button><button class="ghost" id="export-dl">ファイルで保存</button></div>
+      </div>
+    </div>
+  </section>
+</main>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<script type="module" src="app.js"></script>
+</body>
+</html>

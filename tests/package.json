@@ -1,0 +1,12 @@
+{
+  "name": "kimochi-memo-tests",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "firebase emulators:exec --only firestore,auth --project demo-kimochi --config ../firebase.json \"node e2e.mjs && node rules.mjs\""
+  },
+  "devDependencies": {
+    "firebase": "11.10.0",
+    "firebase-tools": "^14.0.0"
+  }
+}

@@ -1,0 +1,46 @@
+rules_version = '2';
+// きもちメモのアクセスルール
+// - families/{共有コード} … 共有グループ。members に入っている人だけが読める
+// - 共有コード（10文字）を知っている人は、自分を members に追加して参加できる（最大4人）
+// - families/{共有コード}/entries … 記録。members だけが読み書きできる
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function family(fid) { return get(/databases/$(database)/documents/families/$(fid)).data; }
+    function isMember(fid) { return signedIn() && request.auth.uid in family(fid).members; }
+
+    match /families/{fid} {
+      allow get: if signedIn() && request.auth.uid in resource.data.members;
+      allow list: if false;
+      allow create: if signedIn()
+        && fid.size() == 10
+        && request.resource.data.members == [request.auth.uid]
+        && request.resource.data.keys().hasOnly(['members', 'triggers', 'actions', 'createdAt']);
+      allow update: if signedIn() && (
+        // メンバーによる選択肢の変更（メンバー構成は変えられない）
+        (request.auth.uid in resource.data.members
+          && request.resource.data.members == resource.data.members
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['triggers', 'actions']))
+        ||
+        // コードを知っている人の参加（自分を1人追加するだけ）
+        (!(request.auth.uid in resource.data.members)
+          && resource.data.members.size() < 4
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['members'])
+          && request.resource.data.members == resource.data.members.concat([request.auth.uid]))
+      );
+      allow delete: if false;
+
+      match /entries/{eid} {
+        function validEntry() {
+          let d = request.resource.data;
+          return d.mood is int && d.mood >= 1 && d.mood <= 5
+            && d.date is string && d.date.size() <= 32
+            && d.triggers is list && d.actions is list
+            && (!('note' in d) || (d.note is string && d.note.size() <= 5000));
+        }
+        allow read, delete: if isMember(fid);
+        allow create, update: if isMember(fid) && validEntry();
+      }
+    }
+  }
+}
