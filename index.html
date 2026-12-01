@@ -1,0 +1,364 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>きもちメモ</title>
+<style>
+  :root {
+    --bg: #faf7f5; --card: #ffffff; --text: #2b2b2b; --muted: #7a7270;
+    --accent: #e07a5f; --accent-soft: #fbe3dc; --border: #ece5e1;
+    --m1: #6c7a89; --m2: #8fa3b8; --m3: #c9b79c; --m4: #f2b880; --m5: #e07a5f;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #1c1a19; --card: #262322; --text: #eeeae8; --muted: #a59d99;
+      --accent: #f08a6f; --accent-soft: #3d2a25; --border: #3a3533;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+    font-family: -apple-system, "Hiragino Sans", "Noto Sans JP", sans-serif; line-height: 1.6; }
+  header { padding: 20px 16px 8px; max-width: 640px; margin: 0 auto; }
+  h1 { margin: 0; font-size: 22px; }
+  header p { margin: 4px 0 0; color: var(--muted); font-size: 13px; }
+  nav { display: flex; gap: 4px; max-width: 640px; margin: 12px auto 0; padding: 0 16px; }
+  nav button { flex: 1; padding: 10px; border: none; border-radius: 10px 10px 0 0;
+    background: transparent; color: var(--muted); font-size: 15px; cursor: pointer; }
+  nav button.active { background: var(--card); color: var(--accent); font-weight: 700; }
+  main { max-width: 640px; margin: 0 auto; padding: 0 16px 40px; }
+  section { display: none; background: var(--card); border-radius: 0 0 14px 14px; padding: 16px; }
+  section.active { display: block; }
+  label.title { display: block; font-weight: 700; margin: 16px 0 6px; font-size: 14px; }
+  label.title:first-child { margin-top: 0; }
+  .moods { display: flex; gap: 6px; }
+  .moods button { flex: 1; font-size: 28px; padding: 8px 0; border: 2px solid var(--border);
+    border-radius: 12px; background: transparent; cursor: pointer; }
+  .moods button small { display: block; font-size: 11px; color: var(--muted); }
+  .moods button.sel { border-color: var(--accent); background: var(--accent-soft); }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chip { padding: 6px 12px; border: 1px solid var(--border); border-radius: 999px;
+    background: transparent; color: var(--text); font-size: 13px; cursor: pointer; }
+  .chip.sel { background: var(--accent); border-color: var(--accent); color: #fff; }
+  input, textarea, select { width: 100%; padding: 10px; border: 1px solid var(--border);
+    border-radius: 10px; background: var(--bg); color: var(--text); font: inherit; font-size: 15px; }
+  textarea { min-height: 70px; resize: vertical; }
+  .row { display: flex; gap: 8px; }
+  .row > * { flex: 1; }
+  .primary { width: 100%; margin-top: 20px; padding: 14px; border: none; border-radius: 12px;
+    background: var(--accent); color: #fff; font-size: 16px; font-weight: 700; cursor: pointer; }
+  .ghost { padding: 8px 12px; border: 1px solid var(--border); border-radius: 10px;
+    background: transparent; color: var(--text); cursor: pointer; font-size: 13px; }
+  .entry { border-bottom: 1px solid var(--border); padding: 12px 0; display: flex; gap: 12px; }
+  .entry:last-child { border-bottom: none; }
+  .entry .face { font-size: 30px; }
+  .entry .body { flex: 1; min-width: 0; }
+  .entry .meta { font-size: 12px; color: var(--muted); }
+  .entry .tags { font-size: 12px; margin: 2px 0; }
+  .entry .tags span { background: var(--accent-soft); border-radius: 6px; padding: 1px 6px; margin-right: 4px; }
+  .entry p { margin: 4px 0 0; font-size: 14px; word-break: break-word; }
+  .entry .del { background: none; border: none; color: var(--muted); cursor: pointer; font-size: 18px; }
+  .empty { color: var(--muted); text-align: center; padding: 30px 0; }
+  .card { border: 1px solid var(--border); border-radius: 12px; padding: 12px; margin-bottom: 12px; }
+  .card h3 { margin: 0 0 8px; font-size: 15px; }
+  .stat { font-size: 13px; display: flex; justify-content: space-between; padding: 3px 0; }
+  .bar { height: 8px; border-radius: 4px; background: var(--accent); }
+  .barwrap { flex: 1; margin: 0 10px; align-self: center; background: var(--border); border-radius: 4px; }
+  svg text { fill: var(--muted); font-size: 10px; }
+  .toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%);
+    background: var(--text); color: var(--bg); padding: 10px 18px; border-radius: 999px;
+    font-size: 14px; opacity: 0; transition: opacity .3s; pointer-events: none; }
+  .toast.show { opacity: 1; }
+  .note { font-size: 12px; color: var(--muted); margin-top: 8px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>きもちメモ</h1>
+  <p>パートナーの気持ちの波を記録して、寄り添い方を見つけるアプリ</p>
+</header>
+<nav>
+  <button data-tab="record" class="active">記録</button>
+  <button data-tab="history">履歴</button>
+  <button data-tab="insight">傾向</button>
+  <button data-tab="settings">設定</button>
+</nav>
+<main>
+  <!-- 記録 -->
+  <section id="record" class="active">
+    <label class="title">いつ？</label>
+    <input type="datetime-local" id="f-date">
+
+    <label class="title">機嫌は？</label>
+    <div class="moods" id="f-mood"></div>
+
+    <label class="title">思い当たるきっかけ（複数可）</label>
+    <div class="chips" id="f-triggers"></div>
+
+    <label class="title">自分がしたこと（複数可）</label>
+    <div class="chips" id="f-actions"></div>
+
+    <label class="title">その結果は？</label>
+    <select id="f-result">
+      <option value="">—</option>
+      <option value="good">よくなった 😊</option>
+      <option value="same">変わらない 😐</option>
+      <option value="bad">逆効果だった 😣</option>
+    </select>
+
+    <label class="title">メモ</label>
+    <textarea id="f-note" placeholder="例：仕事の話を聞いたら少し落ち着いた"></textarea>
+
+    <button class="primary" id="save">記録する</button>
+  </section>
+
+  <!-- 履歴 -->
+  <section id="history">
+    <div id="list"></div>
+  </section>
+
+  <!-- 傾向 -->
+  <section id="insight">
+    <div id="insights"></div>
+  </section>
+
+  <!-- 設定 -->
+  <section id="settings">
+    <div class="card">
+      <h3>きっかけの選択肢</h3>
+      <div class="chips" id="s-triggers"></div>
+      <div class="row" style="margin-top:8px">
+        <input id="s-trigger-new" placeholder="追加する（例：義実家）">
+        <button class="ghost" style="flex:0 0 auto" id="s-trigger-add">追加</button>
+      </div>
+    </div>
+    <div class="card">
+      <h3>自分の行動の選択肢</h3>
+      <div class="chips" id="s-actions"></div>
+      <div class="row" style="margin-top:8px">
+        <input id="s-action-new" placeholder="追加する（例：甘いものを買う）">
+        <button class="ghost" style="flex:0 0 auto" id="s-action-add">追加</button>
+      </div>
+      <p class="note">選択肢をタップすると削除できます（過去の記録は残ります）。</p>
+    </div>
+    <div class="card">
+      <h3>データ</h3>
+      <div class="row">
+        <button class="ghost" id="export">書き出し（JSON）</button>
+        <button class="ghost" id="import">読み込み</button>
+      </div>
+      <input type="file" id="import-file" accept="application/json" style="display:none">
+      <p class="note">データはこの端末のブラウザ内だけに保存されます。機種変更の前には書き出してください。</p>
+    </div>
+  </section>
+</main>
+<div class="toast" id="toast"></div>
+
+<script>
+const MOODS = [
+  { v: 1, face: "😠", label: "怒り" },
+  { v: 2, face: "😢", label: "落ち込み" },
+  { v: 3, face: "😐", label: "ふつう" },
+  { v: 4, face: "🙂", label: "いい感じ" },
+  { v: 5, face: "😄", label: "ごきげん" },
+];
+const DEFAULTS = {
+  triggers: ["寝不足", "疲れ", "仕事", "家事", "育児", "体調", "生理周期", "空腹", "私の言動", "約束を忘れた", "人間関係", "天気", "不明"],
+  actions: ["話を聴いた", "謝った", "家事をした", "そっとしておいた", "ねぎらった", "ハグ", "甘いものを買った", "休ませた", "外食に誘った"],
+};
+const KEY = "kimochi-memo-v1";
+
+function load() {
+  try {
+    const d = JSON.parse(localStorage.getItem(KEY));
+    if (d && Array.isArray(d.entries)) return d;
+  } catch (e) {}
+  return { entries: [], triggers: [...DEFAULTS.triggers], actions: [...DEFAULTS.actions] };
+}
+let data = load();
+function persist() {
+  try { localStorage.setItem(KEY, JSON.stringify(data)); }
+  catch (e) { toast("保存に失敗しました"); }
+}
+
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+function toast(msg) { const t = $("toast"); t.textContent = msg; t.classList.add("show"); setTimeout(() => t.classList.remove("show"), 1800); }
+function nowLocal() { const d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 16); }
+
+// ---------- タブ ----------
+document.querySelectorAll("nav button").forEach((b) => b.onclick = () => {
+  document.querySelectorAll("nav button").forEach((x) => x.classList.toggle("active", x === b));
+  document.querySelectorAll("section").forEach((s) => s.classList.toggle("active", s.id === b.dataset.tab));
+  if (b.dataset.tab === "history") renderHistory();
+  if (b.dataset.tab === "insight") renderInsights();
+  if (b.dataset.tab === "settings") renderSettings();
+});
+
+// ---------- 記録フォーム ----------
+let form = { mood: null, triggers: new Set(), actions: new Set() };
+
+function renderForm() {
+  $("f-mood").innerHTML = MOODS.map((m) =>
+    `<button data-v="${m.v}" class="${form.mood === m.v ? "sel" : ""}">${m.face}<small>${m.label}</small></button>`).join("");
+  $("f-mood").querySelectorAll("button").forEach((b) => b.onclick = () => { form.mood = +b.dataset.v; renderForm(); });
+  renderChips("f-triggers", data.triggers, form.triggers);
+  renderChips("f-actions", data.actions, form.actions);
+}
+function renderChips(id, items, set) {
+  $(id).innerHTML = items.map((t, i) => `<button class="chip ${set.has(t) ? "sel" : ""}" data-i="${i}">${esc(t)}</button>`).join("");
+  $(id).querySelectorAll("button").forEach((b) => b.onclick = () => {
+    const t = items[+b.dataset.i];
+    set.has(t) ? set.delete(t) : set.add(t);
+    b.classList.toggle("sel");
+  });
+}
+function resetForm() {
+  form = { mood: null, triggers: new Set(), actions: new Set() };
+  $("f-date").value = nowLocal(); $("f-result").value = ""; $("f-note").value = "";
+  renderForm();
+}
+$("save").onclick = () => {
+  if (!form.mood) return toast("機嫌を選んでください");
+  data.entries.push({
+    id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
+    date: $("f-date").value || nowLocal(),
+    mood: form.mood,
+    triggers: [...form.triggers],
+    actions: [...form.actions],
+    result: $("f-result").value,
+    note: $("f-note").value.trim(),
+  });
+  persist(); resetForm(); toast("記録しました");
+};
+
+// ---------- 履歴 ----------
+const RESULT_LABEL = { good: "→ よくなった 😊", same: "→ 変わらない 😐", bad: "→ 逆効果 😣" };
+function fmtDate(s) {
+  const d = new Date(s);
+  return `${d.getMonth() + 1}/${d.getDate()}（${"日月火水木金土"[d.getDay()]}）${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+}
+function renderHistory() {
+  const list = [...data.entries].sort((a, b) => b.date.localeCompare(a.date));
+  if (!list.length) { $("list").innerHTML = `<div class="empty">まだ記録がありません</div>`; return; }
+  $("list").innerHTML = list.map((e) => {
+    const m = MOODS.find((x) => x.v === e.mood);
+    return `<div class="entry">
+      <div class="face">${m.face}</div>
+      <div class="body">
+        <div class="meta">${fmtDate(e.date)} ・ ${m.label}</div>
+        ${e.triggers.length ? `<div class="tags">きっかけ: ${e.triggers.map((t) => `<span>${esc(t)}</span>`).join("")}</div>` : ""}
+        ${e.actions.length ? `<div class="tags">対応: ${e.actions.map((t) => `<span>${esc(t)}</span>`).join("")} ${RESULT_LABEL[e.result] || ""}</div>` : ""}
+        ${e.note ? `<p>${esc(e.note)}</p>` : ""}
+      </div>
+      <button class="del" data-id="${e.id}" title="削除">×</button>
+    </div>`;
+  }).join("");
+  $("list").querySelectorAll(".del").forEach((b) => b.onclick = () => {
+    if (!confirm("この記録を削除しますか？")) return;
+    data.entries = data.entries.filter((e) => e.id !== b.dataset.id);
+    persist(); renderHistory();
+  });
+}
+
+// ---------- 傾向 ----------
+function renderInsights() {
+  const es = data.entries;
+  if (es.length < 1) { $("insights").innerHTML = `<div class="empty">記録がたまると、ここに傾向が表示されます</div>`; return; }
+  let html = "";
+
+  // 直近30日の推移（日ごとの平均）
+  const days = [];
+  for (let i = 29; i >= 0; i--) {
+    const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - i);
+    const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+    const ms = es.filter((e) => e.date.slice(0, 10) === key).map((e) => e.mood);
+    days.push({ d, avg: ms.length ? ms.reduce((a, b) => a + b, 0) / ms.length : null });
+  }
+  const W = 600, H = 160, P = 24;
+  const x = (i) => P + (i * (W - P * 2)) / 29, y = (v) => H - P - ((v - 1) * (H - P * 2)) / 4;
+  const pts = days.map((d, i) => d.avg == null ? null : [x(i), y(d.avg)]).filter(Boolean);
+  let svg = `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="直近30日の機嫌の推移">`;
+  MOODS.forEach((m) => svg += `<line x1="${P}" x2="${W - P}" y1="${y(m.v)}" y2="${y(m.v)}" stroke="var(--border)"/><text x="0" y="${y(m.v) + 4}">${m.face}</text>`);
+  if (pts.length > 1) svg += `<polyline fill="none" stroke="var(--accent)" stroke-width="2" points="${pts.map((p) => p.join(",")).join(" ")}"/>`;
+  pts.forEach((p) => svg += `<circle cx="${p[0]}" cy="${p[1]}" r="3.5" fill="var(--accent)"/>`);
+  [0, 7, 14, 21, 29].forEach((i) => svg += `<text x="${x(i) - 10}" y="${H - 6}">${days[i].d.getMonth() + 1}/${days[i].d.getDate()}</text>`);
+  svg += `</svg>`;
+  html += `<div class="card"><h3>直近30日の推移</h3>${svg}</div>`;
+
+  // 曜日別
+  const wd = Array.from({ length: 7 }, () => []);
+  es.forEach((e) => wd[new Date(e.date).getDay()].push(e.mood));
+  html += `<div class="card"><h3>曜日別の平均</h3>${wd.map((ms, i) => {
+    const avg = ms.length ? ms.reduce((a, b) => a + b, 0) / ms.length : 0;
+    return `<div class="stat"><span>${"日月火水木金土"[i]}</span><div class="barwrap"><div class="bar" style="width:${(avg / 5) * 100}%"></div></div><span>${ms.length ? avg.toFixed(1) : "—"}</span></div>`;
+  }).join("")}</div>`;
+
+  // 機嫌が悪いときのきっかけ
+  const low = es.filter((e) => e.mood <= 2);
+  const tc = {};
+  low.forEach((e) => e.triggers.forEach((t) => tc[t] = (tc[t] || 0) + 1));
+  const topT = Object.entries(tc).sort((a, b) => b[1] - a[1]).slice(0, 5);
+  html += `<div class="card"><h3>機嫌が悪いときに多いきっかけ</h3>${topT.length
+    ? topT.map(([t, n]) => `<div class="stat"><span>${esc(t)}</span><span>${n}回</span></div>`).join("")
+    : `<div class="note">機嫌が悪い日の記録がまだありません</div>`}</div>`;
+
+  // 効いた対応
+  const ac = {};
+  es.filter((e) => e.result).forEach((e) => e.actions.forEach((a) => {
+    ac[a] = ac[a] || { good: 0, same: 0, bad: 0 }; ac[a][e.result]++;
+  }));
+  const ranked = Object.entries(ac).map(([a, c]) => {
+    const total = c.good + c.same + c.bad;
+    return { a, total, rate: c.good / total, bad: c.bad };
+  }).sort((p, q) => q.rate - p.rate || q.total - p.total);
+  html += `<div class="card"><h3>効果があった対応</h3>${ranked.length
+    ? ranked.map((r) => `<div class="stat"><span>${esc(r.a)}</span><div class="barwrap"><div class="bar" style="width:${r.rate * 100}%"></div></div><span>${Math.round(r.rate * 100)}%（${r.total}回${r.bad ? `・逆効果${r.bad}` : ""}）</span></div>`).join("")
+    : `<div class="note">「自分がしたこと」と「結果」を記録すると表示されます</div>`}</div>`;
+
+  html += `<p class="note">記録 ${es.length} 件 ・ 全体平均 ${(es.reduce((a, e) => a + e.mood, 0) / es.length).toFixed(1)}</p>`;
+  $("insights").innerHTML = html;
+}
+
+// ---------- 設定 ----------
+function renderSettings() {
+  ["triggers", "actions"].forEach((k) => {
+    const el = $(k === "triggers" ? "s-triggers" : "s-actions");
+    el.innerHTML = data[k].map((t, i) => `<button class="chip" data-i="${i}">${esc(t)} ×</button>`).join("");
+    el.querySelectorAll("button").forEach((b) => b.onclick = () => {
+      data[k].splice(+b.dataset.i, 1); persist(); renderSettings(); renderForm();
+    });
+  });
+}
+function addOption(k, inputId) {
+  const v = $(inputId).value.trim();
+  if (!v || data[k].includes(v)) return;
+  data[k].push(v); $(inputId).value = ""; persist(); renderSettings(); renderForm();
+}
+$("s-trigger-add").onclick = () => addOption("triggers", "s-trigger-new");
+$("s-action-add").onclick = () => addOption("actions", "s-action-new");
+
+$("export").onclick = () => {
+  const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = `kimochi-memo-${new Date().toISOString().slice(0, 10)}.json`;
+  a.click(); URL.revokeObjectURL(a.href);
+};
+$("import").onclick = () => $("import-file").click();
+$("import-file").onchange = async (ev) => {
+  const f = ev.target.files[0]; if (!f) return;
+  try {
+    const d = JSON.parse(await f.text());
+    if (!Array.isArray(d.entries)) throw new Error();
+    if (!confirm(`${d.entries.length}件の記録を読み込みます。今のデータは置き換わります。よろしいですか？`)) return;
+    data = { entries: d.entries, triggers: d.triggers || [...DEFAULTS.triggers], actions: d.actions || [...DEFAULTS.actions] };
+    persist(); resetForm(); renderSettings(); toast("読み込みました");
+  } catch (e) { toast("ファイルの形式が正しくありません"); }
+  ev.target.value = "";
+};
+
+resetForm();
+</script>
+</body>
+</html>
