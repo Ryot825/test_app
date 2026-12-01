@@ -11,10 +11,14 @@
     --m1: #6c7a89; --m2: #8fa3b8; --m3: #c9b79c; --m4: #f2b880; --m5: #e07a5f;
   }
   @media (prefers-color-scheme: dark) {
-    :root {
+    :root:not([data-theme="light"]) {
       --bg: #1c1a19; --card: #262322; --text: #eeeae8; --muted: #a59d99;
-      --accent: #f08a6f; --accent-soft: #3d2a25; --border: #3a3533;
+      --accent: #f08a6f; --accent-soft: #3d2a25; --border: #3a3533; color-scheme: dark;
     }
+  }
+  :root[data-theme="dark"] {
+    --bg: #1c1a19; --card: #262322; --text: #eeeae8; --muted: #a59d99;
+    --accent: #f08a6f; --accent-soft: #3d2a25; --border: #3a3533; color-scheme: dark;
   }
   * { box-sizing: border-box; }
   body { margin: 0; background: var(--bg); color: var(--text);
@@ -70,6 +74,11 @@
     font-size: 14px; opacity: 0; transition: opacity .3s; pointer-events: none; }
   .toast.show { opacity: 1; }
   .note { font-size: 12px; color: var(--muted); margin-top: 8px; }
+  .entry .del.armed { color: #fff; background: var(--accent); border-radius: 8px; font-size: 12px; padding: 4px 8px; }
+  .confirm { margin-top: 10px; padding: 10px; border-radius: 10px; background: var(--accent-soft); font-size: 13px; }
+  .confirm .row { margin-top: 8px; }
+  #export-text { font-family: ui-monospace, monospace; font-size: 11px; min-height: 120px; margin-top: 8px; }
+  .sample-badge { font-size: 10px; border: 1px solid var(--muted); color: var(--muted); border-radius: 4px; padding: 0 4px; margin-left: 4px; }
 </style>
 </head>
 <body>
@@ -142,12 +151,25 @@
       <p class="note">選択肢をタップすると削除できます（過去の記録は残ります）。</p>
     </div>
     <div class="card">
+      <h3>お試し用サンプル</h3>
+      <div class="row">
+        <button class="ghost" id="sample-add">サンプルを入れる</button>
+        <button class="ghost" id="sample-del">サンプルを消す</button>
+      </div>
+      <p class="note">約3週間分の例の記録を追加します。自分の記録は消えません。</p>
+    </div>
+    <div class="card">
       <h3>データ</h3>
       <div class="row">
         <button class="ghost" id="export">書き出し（JSON）</button>
         <button class="ghost" id="import">読み込み</button>
       </div>
-      <input type="file" id="import-file" accept="application/json" style="display:none">
+      <input type="file" id="import-file" accept="application/json" hidden>
+      <div id="import-confirm" class="confirm" hidden></div>
+      <div id="export-box" hidden>
+        <textarea id="export-text" readonly></textarea>
+        <div class="row"><button class="ghost" id="export-copy">コピー</button><button class="ghost" id="export-dl">ファイルで保存</button></div>
+      </div>
       <p class="note">データはこの端末のブラウザ内だけに保存されます。機種変更の前には書き出してください。</p>
     </div>
   </section>
@@ -240,13 +262,13 @@ function fmtDate(s) {
 }
 function renderHistory() {
   const list = [...data.entries].sort((a, b) => b.date.localeCompare(a.date));
-  if (!list.length) { $("list").innerHTML = `<div class="empty">まだ記録がありません</div>`; return; }
+  if (!list.length) { $("list").innerHTML = `<div class="empty">まだ記録がありません<br>設定の「サンプルを入れる」で試せます</div>`; return; }
   $("list").innerHTML = list.map((e) => {
     const m = MOODS.find((x) => x.v === e.mood);
     return `<div class="entry">
       <div class="face">${m.face}</div>
       <div class="body">
-        <div class="meta">${fmtDate(e.date)} ・ ${m.label}</div>
+        <div class="meta">${fmtDate(e.date)} ・ ${m.label}${e.sample ? `<span class="sample-badge">サンプル</span>` : ""}</div>
         ${e.triggers.length ? `<div class="tags">きっかけ: ${e.triggers.map((t) => `<span>${esc(t)}</span>`).join("")}</div>` : ""}
         ${e.actions.length ? `<div class="tags">対応: ${e.actions.map((t) => `<span>${esc(t)}</span>`).join("")} ${RESULT_LABEL[e.result] || ""}</div>` : ""}
         ${e.note ? `<p>${esc(e.note)}</p>` : ""}
@@ -255,7 +277,7 @@ function renderHistory() {
     </div>`;
   }).join("");
   $("list").querySelectorAll(".del").forEach((b) => b.onclick = () => {
-    if (!confirm("この記録を削除しますか？")) return;
+    if (!b.classList.contains("armed")) { b.classList.add("armed"); b.textContent = "削除する"; return; }
     data.entries = data.entries.filter((e) => e.id !== b.dataset.id);
     persist(); renderHistory();
   });
@@ -264,7 +286,7 @@ function renderHistory() {
 // ---------- 傾向 ----------
 function renderInsights() {
   const es = data.entries;
-  if (es.length < 1) { $("insights").innerHTML = `<div class="empty">記録がたまると、ここに傾向が表示されます</div>`; return; }
+  if (es.length < 1) { $("insights").innerHTML = `<div class="empty">記録がたまると、ここに傾向が表示されます<br>設定の「サンプルを入れる」で試せます</div>`; return; }
   let html = "";
 
   // 直近30日の推移（日ごとの平均）
@@ -339,11 +361,19 @@ $("s-trigger-add").onclick = () => addOption("triggers", "s-trigger-new");
 $("s-action-add").onclick = () => addOption("actions", "s-action-new");
 
 $("export").onclick = () => {
-  const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
+  $("export-text").value = JSON.stringify(data, null, 2);
+  $("export-box").hidden = false;
+};
+$("export-copy").onclick = () => {
+  const t = $("export-text");
+  navigator.clipboard.writeText(t.value).then(() => toast("コピーしました"), () => { t.select(); toast("選択しました。長押しでコピーしてください"); });
+};
+$("export-dl").onclick = () => {
+  const blob = new Blob([$("export-text").value], { type: "application/json" });
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
   a.download = `kimochi-memo-${new Date().toISOString().slice(0, 10)}.json`;
-  a.click(); URL.revokeObjectURL(a.href);
+  a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 };
 $("import").onclick = () => $("import-file").click();
 $("import-file").onchange = async (ev) => {
@@ -351,11 +381,40 @@ $("import-file").onchange = async (ev) => {
   try {
     const d = JSON.parse(await f.text());
     if (!Array.isArray(d.entries)) throw new Error();
-    if (!confirm(`${d.entries.length}件の記録を読み込みます。今のデータは置き換わります。よろしいですか？`)) return;
-    data = { entries: d.entries, triggers: d.triggers || [...DEFAULTS.triggers], actions: d.actions || [...DEFAULTS.actions] };
-    persist(); resetForm(); renderSettings(); toast("読み込みました");
+    const box = $("import-confirm");
+    box.innerHTML = `${d.entries.length}件の記録を読み込みます。今のデータは置き換わります。<div class="row"><button class="ghost" id="imp-ok">読み込む</button><button class="ghost" id="imp-no">やめる</button></div>`;
+    box.hidden = false;
+    $("imp-no").onclick = () => box.hidden = true;
+    $("imp-ok").onclick = () => {
+      data = { entries: d.entries, triggers: d.triggers || [...DEFAULTS.triggers], actions: d.actions || [...DEFAULTS.actions] };
+      persist(); resetForm(); renderSettings(); box.hidden = true; toast("読み込みました");
+    };
   } catch (e) { toast("ファイルの形式が正しくありません"); }
   ev.target.value = "";
+};
+
+// ---------- サンプル ----------
+$("sample-add").onclick = () => {
+  data.entries = data.entries.filter((e) => !e.sample);
+  const T = data.triggers, A = data.actions;
+  const pick = (arr, n) => [...arr].sort(() => Math.random() - 0.5).slice(0, n);
+  for (let i = 20; i >= 0; i--) {
+    const d = new Date(); d.setDate(d.getDate() - i); d.setHours(19 + (i % 3), (i * 13) % 60, 0, 0);
+    const wd = d.getDay();
+    let mood = wd === 1 ? 2 : wd === 5 || wd === 6 ? 4 : 3;
+    mood = Math.max(1, Math.min(5, mood + (Math.random() < 0.3 ? (Math.random() < 0.5 ? -1 : 1) : 0)));
+    const low = mood <= 2;
+    const triggers = low ? pick(T.filter((t) => ["寝不足", "仕事", "疲れ", "家事"].includes(t)), 2) : mood >= 4 ? [] : pick(T, 1);
+    const actions = low ? pick(A, 1 + (i % 2)) : [];
+    const goodish = actions.some((a) => ["話を聴いた", "家事をした", "ねぎらった"].includes(a));
+    const result = actions.length ? (goodish ? "good" : actions.includes("謝った") ? "same" : Math.random() < 0.3 ? "bad" : "same") : "";
+    const local = new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+    data.entries.push({ id: "s" + i + Math.random().toString(36).slice(2, 6), date: local, mood, triggers, actions, result, note: low ? "（例）" : "", sample: true });
+  }
+  persist(); toast("サンプルを入れました");
+};
+$("sample-del").onclick = () => {
+  data.entries = data.entries.filter((e) => !e.sample); persist(); toast("サンプルを消しました");
 };
 
 resetForm();
